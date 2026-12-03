@@ -12,7 +12,7 @@
   <title>FinTrack — Personal Finance</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=carsales1" />
+  <link rel="stylesheet" href="style.css?v=carsales2" />
 </head>
 <body>
 
@@ -370,7 +370,7 @@
           <h1>Debtor Ledger</h1>
           <p class="section-subtitle">Track who owes you money</p>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <div class="header-btn-group">
           <button class="btn-secondary" onclick="downloadCombinedPdf()" style="display:flex;align-items:center;gap:6px;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
             Print All Debtors PDF
@@ -403,7 +403,7 @@
           <h1>Car Sales</h1>
           <p class="section-subtitle">Record vehicle sales, print invoices and track customer balances</p>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <div class="header-btn-group">
           <button class="btn-secondary" onclick="openAddCarDebtor()" style="display:flex;align-items:center;gap:6px;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="16" y1="11" x2="22" y2="11"/></svg>
             Add Customer
@@ -415,13 +415,13 @@
         </div>
       </div>
 
-      <div class="debtors-stats" id="carsales-stats"></div>
+      <div class="debtors-stats car-stats" id="carsales-stats"></div>
 
       <div class="section-subheader">
         <h3>Sales Records</h3>
       </div>
       <div class="ledger-table-wrap" style="margin-top:0;margin-bottom:28px;">
-        <table class="ledger-table">
+        <table class="ledger-table cs-table">
           <thead>
             <tr>
               <th>Invoice</th>
@@ -650,7 +650,7 @@
         <h3 id="debtor-detail-name">Debtor</h3>
         <span class="debtor-status-badge" id="debtor-detail-status"></span>
       </div>
-      <div style="display:flex;align-items:center;gap:8px">
+      <div class="debtor-detail-toolbar">
         <button class="btn-secondary btn-sm" onclick="downloadLedgerPdf()" title="Download PDF" style="display:flex;align-items:center;gap:6px">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           PDF
@@ -710,7 +710,7 @@
       </div>
 
       <div class="ledger-table-wrap">
-        <table class="ledger-table">
+        <table class="ledger-table debt-ledger-table">
           <thead>
             <tr>
               <th>Date</th>
@@ -1080,6 +1080,6 @@
       : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
   }
 </script>
-<script src="app.js?v=carsales1"></script>
+<script src="app.js?v=carsales2"></script>
 </body>
 </html>

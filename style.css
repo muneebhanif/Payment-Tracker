@@ -687,7 +687,16 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
 .cs-balance-preview strong.paid { color: var(--success); }
 
 .cs-row-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
-.cs-vehicle-sub { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+.cs-vehicle-sub { display: block; font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+.cs-cell-value { display: block; }
+.cs-delete-label { display: none; }
+
+.header-btn-group {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
 
 .debtor-card {
   background: var(--bg-card);
@@ -767,6 +776,7 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
 .debt-label { font-size: 0.78rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .05em; }
 .debt-amount { font-size: 2rem; font-weight: 800; color: var(--danger); display: block; margin-top: 4px; }
 .debtor-detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.debtor-detail-toolbar { display: flex; align-items: center; gap: 8px; }
 
 .debt-tx-form {
   background: var(--bg-hover);
@@ -908,6 +918,10 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
   .savings-accounts-grid { grid-template-columns: repeat(2, 1fr); }
   .savings-overview { grid-template-columns: repeat(2, 1fr); }
   .debtors-stats { grid-template-columns: repeat(3, 1fr); }
+  .debtors-stats.car-stats { grid-template-columns: repeat(4, 1fr); }
+  /* Sales table is dense — tighten it on tablets */
+  .cs-table th, .cs-table td { padding: 8px; font-size: 0.8rem; }
+  .cs-row-actions .acc-action-btn { padding: 5px 7px; }
 }
 
 /* ── Mobile (≤600px) ── */
@@ -933,7 +947,6 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
     margin-bottom: 16px;
   }
   .section-header h1 { font-size: 1.25rem; }
-  .section-header .btn-primary { width: 100%; justify-content: center; }
   .section-subheader { margin: 20px 0 12px; }
 
   /* Summary cards — 2 per row */
@@ -971,9 +984,14 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
   .savings-accounts-grid { grid-template-columns: 1fr; gap: 14px; }
 
   /* Debtors */
-  .debtors-stats { grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
+  .debtors-stats,
+  .debtors-stats.car-stats { grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
   .debt-stat-value { font-size: 1.25rem; }
   .debtors-grid { grid-template-columns: 1fr; gap: 14px; }
+  .debtor-card { padding: 16px; }
+  .debtor-card-header { flex-wrap: wrap; }
+  .debtor-card-header > div:nth-child(2) { flex: 1; min-width: 0; }
+  .debtor-name, .debtor-contact { overflow-wrap: anywhere; }
   .debtor-detail-header { flex-direction: column; align-items: flex-start; gap: 12px; }
   .debtor-detail-actions { width: 100%; }
   .debtor-detail-actions .btn-success-sm,
@@ -986,8 +1004,90 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
   .ledger-table { min-width: 480px; }
   .ledger-table th, .ledger-table td { padding: 8px 10px; font-size: 0.82rem; }
 
+  /* Header action groups (Debtors / Car Sales) */
+  .section-header .btn-primary,
+  .section-header .btn-secondary { width: 100%; justify-content: center; }
+  .header-btn-group { width: 100%; flex-direction: column; gap: 8px; }
+
+  /* Car sales — records become stacked cards */
+  .cs-table,
+  .debt-ledger-table { min-width: 0; }
+  .cs-table thead,
+  .debt-ledger-table thead { display: none; }
+  .cs-table tbody,
+  .debt-ledger-table tbody { display: block; }
+  .cs-table tbody tr,
+  .debt-ledger-table tbody tr {
+    display: block;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow-sm);
+  }
+  .cs-table tbody tr:hover td,
+  .debt-ledger-table tbody tr:hover td { background: transparent; }
+  .cs-table tbody td,
+  .debt-ledger-table tbody td {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 12px;
+    padding: 5px 0;
+    border: none;
+    text-align: right;
+    font-size: 0.85rem;
+  }
+  .cs-table tbody td::before,
+  .debt-ledger-table tbody td::before {
+    content: attr(data-label);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    text-align: left;
+    padding-top: 1px;
+  }
+  .cs-table tbody td.cs-actions-cell {
+    display: block;
+    padding: 10px 0 0;
+    margin-top: 8px;
+    border-top: 1px solid var(--border);
+    text-align: initial;
+  }
+  .cs-table tbody td.cs-actions-cell::before { content: none; }
+  .cs-table tbody td.cs-actions-cell .cs-row-actions { justify-content: stretch; gap: 8px; }
+  .cs-table tbody td.cs-actions-cell .acc-action-btn {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+  }
+  .cs-delete-label { display: inline; }
+  .cs-balance-preview { font-size: 0.82rem; }
+  .cs-table tbody tr.cs-empty-row,
+  .debt-ledger-table tbody tr.cs-empty-row {
+    border: none;
+    box-shadow: none;
+    padding: 0;
+  }
+  .cs-table tbody td.cs-empty,
+  .debt-ledger-table tbody td.cs-empty { display: block; text-align: center; }
+  .cs-table tbody td.cs-empty::before,
+  .debt-ledger-table tbody td.cs-empty::before { content: none; }
+
+  /* Filter tabs — comfortable tap targets */
+  .filter-tab { min-height: 40px; }
+
   /* Forms */
   .form-row { grid-template-columns: 1fr; gap: 0; }
+  /* 16px stops iOS from zooming in when a field is focused */
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .filter-select,
+  .filter-input { font-size: 16px; }
 
   /* Modals — slide up from bottom */
   .modal-overlay { align-items: flex-end; padding: 0; }
@@ -997,9 +1097,11 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
     max-height: 92vh;
     margin: 0;
   }
-  .modal-header { padding: 16px 18px; }
+  .modal-header { padding: 16px 18px; flex-wrap: wrap; row-gap: 10px; }
   .modal-body { padding: 16px 18px; }
   .modal-footer { padding: 12px 18px; gap: 8px; }
+  .debtor-detail-toolbar { width: 100%; flex-wrap: wrap; gap: 8px; }
+  .debtor-detail-toolbar .btn-secondary { flex: 1; justify-content: center; min-height: 40px; }
   .modal-footer .btn-primary,
   .modal-footer .btn-secondary { flex: 1; justify-content: center; }
 
@@ -1023,6 +1125,17 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
   .debtors-stats { grid-template-columns: 1fr 1fr; }
   .section { padding: 12px 12px 80px; }
   .acc-balance { font-size: 1.2rem; }
+
+  /* Card footers stack so buttons stay comfortable */
+  .debtor-card-footer { flex-direction: column; align-items: stretch; gap: 10px; }
+  .debtor-actions { justify-content: stretch; }
+  .debtor-actions .acc-action-btn { flex: 1; justify-content: center; min-height: 40px; }
+
+  /* Keep ledger modal actions on single lines */
+  .debtor-detail-toolbar { gap: 6px; }
+  .debtor-detail-toolbar .btn-secondary { font-size: 0.72rem; padding: 6px 8px; white-space: nowrap; }
+  .debtor-detail-actions .btn-success-sm,
+  .debtor-detail-actions .btn-danger-sm { font-size: 0.72rem; padding: 8px 6px; white-space: nowrap; }
 }
 
 /* ══════════════════ LOADING SKELETON ══════════════════ */

@@ -1341,17 +1341,17 @@ async function loadDebtLedger(debtorId) {
   const tbody = document.getElementById("ledger-tbody");
 
   if (transactions.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">No transactions yet</td></tr>`;
+    tbody.innerHTML = `<tr class="cs-empty-row"><td colspan="5" class="cs-empty" style="text-align:center;color:var(--text-muted);padding:24px;">No transactions yet</td></tr>`;
     return;
   }
 
   tbody.innerHTML = transactions.map((t) => `
     <tr>
-      <td>${formatDate(t.date)}</td>
-      <td>${escHtml(t.description || "—")}</td>
-      <td class="ledger-given">${t.type === "given" ? fmt(t.amount) : "—"}</td>
-      <td class="ledger-returned">${t.type === "returned" ? fmt(t.amount) : "—"}</td>
-      <td class="ledger-balance ${t.runningBalance === 0 ? 'zero' : 'positive'}">${fmt(t.runningBalance)}</td>
+      <td data-label="Date"><span class="cs-cell-value">${formatDate(t.date)}</span></td>
+      <td data-label="Description"><span class="cs-cell-value">${escHtml(t.description || "—")}</span></td>
+      <td data-label="Given" class="ledger-given"><span class="cs-cell-value">${t.type === "given" ? fmt(t.amount) : "—"}</span></td>
+      <td data-label="Returned" class="ledger-returned"><span class="cs-cell-value">${t.type === "returned" ? fmt(t.amount) : "—"}</span></td>
+      <td data-label="Balance" class="ledger-balance ${t.runningBalance === 0 ? 'zero' : 'positive'}"><span class="cs-cell-value">${fmt(t.runningBalance)}</span></td>
     </tr>
   `).join("");
 }
@@ -1644,7 +1644,7 @@ function renderCarSalesTable() {
   const sales = state.carSales || [];
 
   if (sales.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px;">No car sales recorded yet. Click <strong>New Car Sale</strong> to add one.</td></tr>`;
+    tbody.innerHTML = `<tr class="cs-empty-row"><td colspan="8" class="cs-empty" style="text-align:center;color:var(--text-muted);padding:24px;">No car sales recorded yet. Click <strong>New Car Sale</strong> to add one.</td></tr>`;
     return;
   }
 
@@ -1652,17 +1652,17 @@ function renderCarSalesTable() {
     const vehicle = [s.year, s.make, s.model].filter(Boolean).join(" ");
     return `
     <tr>
-      <td style="font-weight:700;font-size:.8rem">${escHtml(s.invoiceNumber)}</td>
-      <td>${formatDate(s.saleDate)}</td>
-      <td>${escHtml(s.customerName)}${s.customerPhone ? `<div class="cs-vehicle-sub">${escHtml(s.customerPhone)}</div>` : ""}</td>
-      <td>
-        <div style="font-weight:600">${escHtml(vehicle)}</div>
-        ${s.registration ? `<div class="cs-vehicle-sub">${escHtml(s.registration)}</div>` : ""}
-      </td>
-      <td style="font-weight:600">${fmt(s.salePrice)}</td>
-      <td style="color:var(--success);font-weight:600">${fmt(s.deposit)}</td>
-      <td style="font-weight:700;color:${s.balanceDue > 0 ? "var(--danger)" : "var(--success)"}">${fmt(s.balanceDue)}</td>
-      <td>
+      <td data-label="Invoice"><span class="cs-cell-value" style="font-weight:700;font-size:.8rem">${escHtml(s.invoiceNumber)}</span></td>
+      <td data-label="Date"><span class="cs-cell-value">${formatDate(s.saleDate)}</span></td>
+      <td data-label="Customer"><span class="cs-cell-value">${escHtml(s.customerName)}${s.customerPhone ? `<span class="cs-vehicle-sub">${escHtml(s.customerPhone)}</span>` : ""}</span></td>
+      <td data-label="Vehicle"><span class="cs-cell-value">
+        <span style="font-weight:600">${escHtml(vehicle)}</span>
+        ${s.registration ? `<span class="cs-vehicle-sub">${escHtml(s.registration)}</span>` : ""}
+      </span></td>
+      <td data-label="Price"><span class="cs-cell-value" style="font-weight:600">${fmt(s.salePrice)}</span></td>
+      <td data-label="Deposit"><span class="cs-cell-value" style="color:var(--success);font-weight:600">${fmt(s.deposit)}</span></td>
+      <td data-label="Balance"><span class="cs-cell-value" style="font-weight:700;color:${s.balanceDue > 0 ? "var(--danger)" : "var(--success)"}">${fmt(s.balanceDue)}</span></td>
+      <td class="cs-actions-cell">
         <div class="cs-row-actions">
           <button class="acc-action-btn" onclick="printCarSaleInvoice('${s._id}')" title="Print invoice">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
@@ -1670,6 +1670,7 @@ function renderCarSalesTable() {
           </button>
           <button class="acc-action-btn" style="color:var(--danger);border-color:#FECACA" onclick="confirmDeleteCarSale('${s._id}', '${escAttr(s.invoiceNumber)}')" title="Delete sale">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+            <span class="cs-delete-label">Delete</span>
           </button>
         </div>
       </td>
@@ -1909,6 +1910,7 @@ window.printCarSaleInvoice = async function (saleId) {
     .doc-type h1{font-size:26px;text-transform:uppercase;letter-spacing:.12em;color:#0f172a}
     .doc-type div{color:#64748b;font-size:12px;margin-top:4px}
     .parties{display:flex;justify-content:space-between;gap:40px;margin-bottom:26px}
+    .party-right{text-align:right}
     .party-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;font-weight:700;margin-bottom:6px}
     .party-name{font-size:15px;font-weight:700}
     .party-line{font-size:12px;color:#475569;margin-top:2px}
@@ -1930,6 +1932,17 @@ window.printCarSaleInvoice = async function (saleId) {
     .footer{margin-top:44px;text-align:center;color:#94a3b8;font-size:10.5px;border-top:1px solid #e2e8f0;padding-top:14px}
     @page{margin:14mm}
     @media print{body{padding:0}}
+    @media screen and (max-width:600px){
+      body{padding:18px 14px;font-size:12.5px}
+      .top{flex-direction:column;gap:10px;padding-bottom:14px;margin-bottom:18px}
+      .doc-type{text-align:left}
+      .doc-type h1{font-size:22px}
+      .parties{flex-direction:column;gap:14px;margin-bottom:18px}
+      .party-right{text-align:left}
+      .totals{width:100%;margin-top:18px}
+      .sign{flex-direction:column;gap:34px;margin-top:40px}
+      .vehicle td:first-child{width:45%}
+    }
   </style></head><body>
     <div class="top">
       <div>
@@ -1951,7 +1964,7 @@ window.printCarSaleInvoice = async function (saleId) {
         ${sale.customerPhone ? `<div class="party-line">${escHtml(sale.customerPhone)}</div>` : ""}
         ${sale.customerEmail ? `<div class="party-line">${escHtml(sale.customerEmail)}</div>` : ""}
       </div>
-      <div style="text-align:right">
+      <div class="party-right">
         <div class="party-label">Payment</div>
         <div class="party-line">${escHtml(sale.paymentMethod || "—")}</div>
         <div class="party-line">Printed: ${printDate}</div>
