@@ -17,12 +17,21 @@ async function getAuthenticatedUser(ctx: any, token: string) {
   return user;
 }
 
+const categoryValidator = v.union(v.literal("general"), v.literal("car_sales"));
+
+// Debtors created before categories existed have no category and count as "general"
+function matchesCategory(debtor: any, category?: string) {
+  if (!category) return true;
+  return (debtor.category || "general") === category;
+}
+
 export const getDebtors = query({
   args: {
     token: v.string(),
     status: v.optional(
       v.union(v.literal("active"), v.literal("cleared"), v.literal("partial"))
     ),
+    category: v.optional(categoryValidator),
   },
   handler: async (ctx, args) => {
     const user = await getAuthenticatedUser(ctx, args.token);
@@ -30,6 +39,8 @@ export const getDebtors = query({
       .query("debtors")
       .withIndex("by_userId", (q: any) => q.eq("userId", user._id))
       .collect();
+
+    debtors = debtors.filter((d: any) => matchesCategory(d, args.category));
 
     if (args.status) {
       debtors = debtors.filter((d: any) => d.status === args.status);
@@ -63,6 +74,7 @@ export const createDebtor = mutation({
     notes: v.optional(v.string()),
     initialAmount: v.optional(v.number()),
     initialDescription: v.optional(v.string()),
+    category: v.optional(categoryValidator),
   },
   handler: async (ctx, args) => {
     const user = await getAuthenticatedUser(ctx, args.token);
@@ -92,6 +104,7 @@ export const createDebtor = mutation({
       notes: args.notes?.trim(),
       totalOwed: initialAmount,
       status: initialAmount > 0 ? "active" : "cleared",
+      category: args.category || "general",
       createdAt: now,
       updatedAt: now,
     });
@@ -176,6 +189,15 @@ export const deleteDebtor = mutation({
 
     for (const tx of transactions) {
       await ctx.db.delete(tx._id);
+    }
+
+    // Keep sale records but unlink them from the deleted debtor
+    const sales = await ctx.db
+      .query("carSales")
+      .withIndex("by_debtorId", (q: any) => q.eq("debtorId", args.debtorId))
+      .collect();
+    for (const sale of sales) {
+      await ctx.db.patch(sale._id, { debtorId: undefined });
     }
 
     await ctx.db.delete(args.debtorId);
@@ -267,13 +289,15 @@ export const getDebtTransactions = query({
 });
 
 export const getDebtorsSummary = query({
-  args: { token: v.string() },
+  args: { token: v.string(), category: v.optional(categoryValidator) },
   handler: async (ctx, args) => {
     const user = await getAuthenticatedUser(ctx, args.token);
-    const debtors = await ctx.db
-      .query("debtors")
-      .withIndex("by_userId", (q: any) => q.eq("userId", user._id))
-      .collect();
+    const debtors = (
+      await ctx.db
+        .query("debtors")
+        .withIndex("by_userId", (q: any) => q.eq("userId", user._id))
+        .collect()
+    ).filter((d: any) => matchesCategory(d, args.category));
 
     const totalReceivables = debtors
       .filter((d: any) => d.status !== "cleared")

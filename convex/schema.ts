@@ -77,11 +77,40 @@ export default defineSchema({
       v.literal("cleared"),
       v.literal("partial")
     ),
+    // "general" (default when missing) or "car_sales"
+    category: v.optional(v.union(v.literal("general"), v.literal("car_sales"))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])
     .index("by_userId_status", ["userId", "status"]),
+
+  carSales: defineTable({
+    userId: v.id("users"),
+    debtorId: v.optional(v.id("debtors")),
+    invoiceNumber: v.string(),
+    customerName: v.string(),
+    customerPhone: v.optional(v.string()),
+    customerEmail: v.optional(v.string()),
+    customerAddress: v.optional(v.string()),
+    make: v.string(),
+    model: v.string(),
+    year: v.optional(v.number()),
+    registration: v.optional(v.string()),
+    vin: v.optional(v.string()),
+    mileage: v.optional(v.number()),
+    color: v.optional(v.string()),
+    salePrice: v.number(),
+    deposit: v.number(),
+    balanceDue: v.number(),
+    paymentMethod: v.optional(v.string()),
+    saleDate: v.number(),
+    notes: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_debtorId", ["debtorId"])
+    .index("by_userId_saleDate", ["userId", "saleDate"]),
 
   debtTransactions: defineTable({
     userId: v.id("users"),

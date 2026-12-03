@@ -48,6 +48,9 @@ let state = {
   currentSavingsTxType: "income",
   currentDebtTxType: "given",
   debtorFilter: "",
+  carDebtorFilter: "",
+  carSales: [],
+  carSalesDebtors: [],
   transactionFilter: { account: "", type: "", month: "" },
   loading: false,
 };
@@ -232,7 +235,7 @@ window.navigate = function (section) {
   document.getElementById("section-" + section)?.classList.add("active");
   document.querySelector(`[data-section="${section}"]`)?.classList.add("active");
 
-  const titles = { dashboard: "Dashboard", accounts: "Accounts", transactions: "Transactions", transfers: "Transfers", savings: "Savings", debtors: "Debtor Ledger", companies: "Companies" };
+  const titles = { dashboard: "Dashboard", accounts: "Accounts", transactions: "Transactions", transfers: "Transfers", savings: "Savings", debtors: "Debtor Ledger", carsales: "Car Sales", companies: "Companies" };
   document.getElementById("header-title").textContent = titles[section] || section;
 
   state.currentSection = section;
@@ -265,6 +268,7 @@ async function loadSection(section) {
     else if (section === "transfers") await loadTransfers();
     else if (section === "savings") await loadSavings();
     else if (section === "debtors") await loadDebtors();
+    else if (section === "carsales") await loadCarSales();
     else if (section === "companies") await loadCompanies();
   } catch (err) {
     console.error("Navigation error:", err);
@@ -1129,8 +1133,8 @@ window.deleteCompany = function (companyId, name) {
 // ═══════════════════════════ DEBTORS ═════════════════════════════════
 async function loadDebtors() {
   const [summary, debtors, companies] = await Promise.all([
-    client.query("debtors:getDebtorsSummary", { token: state.token }),
-    client.query("debtors:getDebtors", { token: state.token }),
+    client.query("debtors:getDebtorsSummary", { token: state.token, category: "general" }),
+    client.query("debtors:getDebtors", { token: state.token, category: "general" }),
     client.query("companies:getCompanies", { token: state.token }),
   ]);
 
@@ -1220,6 +1224,27 @@ window.filterDebtors = function (btn, status) {
   renderDebtors(state.debtors, status);
 };
 
+// When true the shared debtor form creates a car-sales debtor
+let carDebtorMode = false;
+
+window.openAddDebtor = function () {
+  carDebtorMode = false;
+  document.getElementById("create-debtor-title").textContent = "Add New Debtor";
+  const initRow = document.getElementById("debtor-init-row");
+  if (initRow) initRow.style.display = "";
+  showModal("create-debtor-modal");
+};
+
+window.openAddCarDebtor = function () {
+  carDebtorMode = true;
+  clearDebtorForm();
+  document.getElementById("create-debtor-title").textContent = "Add Car Sales Customer";
+  const initRow = document.getElementById("debtor-init-row");
+  if (initRow) initRow.style.display = "";
+  hideError("create-debtor-error");
+  showModal("create-debtor-modal");
+};
+
 window.createDebtor = async function () {
   const name = sanitize(document.getElementById("debtor-name").value);
   const companyId = document.getElementById("debtor-company-id").value || undefined;
@@ -1232,6 +1257,7 @@ window.createDebtor = async function () {
 
   // Edit mode
   if (editingDebtorId) {
+    carDebtorMode = false;
     try {
       hideError("create-debtor-error");
       await client.mutation("debtors:updateDebtor", {
@@ -1268,11 +1294,19 @@ window.createDebtor = async function () {
       notes: notes || undefined,
       initialAmount: initialAmount || undefined,
       initialDescription: initialDescription || undefined,
+      category: carDebtorMode ? "car_sales" : undefined,
     });
+    const wasCarDebtor = carDebtorMode;
+    carDebtorMode = false;
     hideModal("create-debtor-modal");
     clearDebtorForm();
-    await loadDebtors();
-    showToast("Debtor added successfully", "success");
+    if (wasCarDebtor) {
+      await loadCarSales();
+      showToast("Car sales customer added", "success");
+    } else {
+      await loadDebtors();
+      showToast("Debtor added successfully", "success");
+    }
   } catch (err) {
     console.error("Create debtor error:", err);
     showError("create-debtor-error", errMsg(err));
@@ -1280,15 +1314,20 @@ window.createDebtor = async function () {
 };
 
 window.openDebtorDetail = async function (debtorId) {
-  const debtor = state.debtors.find((d) => d._id === debtorId);
+  let debtor = state.debtors.find((d) => d._id === debtorId)
+    || (state.carSalesDebtors || []).find((d) => d._id === debtorId);
+
+  if (!debtor) {
+    // Not in the currently loaded lists – fetch fresh
+    const all = await client.query("debtors:getDebtors", { token: state.token });
+    debtor = all.find((d) => d._id === debtorId);
+  }
   if (!debtor) return;
 
   state.currentDebtor = debtor;
 
   document.getElementById("debtor-detail-name").textContent = debtor.name;
-  document.getElementById("debtor-detail-status").innerHTML =
-    (debtor.company ? `<span style="font-size:.78rem;font-weight:600;color:var(--primary);margin-right:6px">🏢 ${escHtml(debtor.company)}</span>` : "") +
-    statusBadge(debtor.status);
+  document.getElementById("debtor-detail-status").innerHTML = debtorDetailMeta(debtor);
   document.getElementById("debtor-detail-amount").textContent = fmt(debtor.totalOwed);
   document.getElementById("debtor-detail-amount").style.color = debtor.status === "cleared" ? "var(--success)" : "var(--danger)";
 
@@ -1352,20 +1391,30 @@ window.submitDebtTransaction = async function () {
       date: new Date(date).getTime(),
     });
 
-    // Refresh debtor data
-    const updatedDebtors = await client.query("debtors:getDebtors", { token: state.token });
+    // Refresh both ledgers – general debtors and car sales debtors
+    const [updatedDebtors, updatedCarDebtors] = await Promise.all([
+      client.query("debtors:getDebtors", { token: state.token, category: "general" }),
+      client.query("debtors:getDebtors", { token: state.token, category: "car_sales" }),
+    ]);
     state.debtors = updatedDebtors;
-    const updatedDebtor = updatedDebtors.find((d) => d._id === state.currentDebtor._id);
+    state.carSalesDebtors = updatedCarDebtors;
+    const updatedDebtor = updatedDebtors.find((d) => d._id === state.currentDebtor._id)
+      || updatedCarDebtors.find((d) => d._id === state.currentDebtor._id);
     if (updatedDebtor) {
       state.currentDebtor = updatedDebtor;
       document.getElementById("debtor-detail-amount").textContent = fmt(updatedDebtor.totalOwed);
-      document.getElementById("debtor-detail-status").innerHTML = statusBadge(updatedDebtor.status);
+      document.getElementById("debtor-detail-status").innerHTML = debtorDetailMeta(updatedDebtor);
       document.getElementById("debtor-detail-amount").style.color = updatedDebtor.status === "cleared" ? "var(--success)" : "var(--danger)";
     }
 
     hideDebtTxForm();
     await loadDebtLedger(state.currentDebtor._id);
-    renderDebtors(state.debtors, state.debtorFilter);
+
+    if (state.currentDebtor.category === "car_sales") {
+      renderCarDebtors(state.carSalesDebtors, state.carDebtorFilter);
+    } else {
+      renderDebtors(state.debtors, state.debtorFilter);
+    }
     showToast(state.currentDebtTxType === "given" ? "Debt recorded" : "Payment recorded", "success");
   } catch (err) {
     console.error("Debt transaction error:", err);
@@ -1391,6 +1440,7 @@ window.confirmDeleteDebtor = function (debtorId, name) {
 let editingDebtorId = null;
 window.openEditDebtor = function (debtorId, name, companyId, phone, email, notes) {
   editingDebtorId = debtorId;
+  carDebtorMode = false;
   document.getElementById("create-debtor-title").textContent = "Edit Debtor";
   document.getElementById("debtor-name").value = name;
   setTimeout(() => { if (companyId) document.getElementById("debtor-company-id").value = companyId; }, 50);
@@ -1405,6 +1455,7 @@ window.openEditDebtor = function (debtorId, name, companyId, phone, email, notes
 
 window.cancelEditDebtor = function () {
   editingDebtorId = null;
+  carDebtorMode = false;
   document.getElementById("create-debtor-title").textContent = "Add New Debtor";
   const initRow = document.getElementById("debtor-init-row");
   if (initRow) initRow.style.display = "";
@@ -1470,8 +1521,8 @@ window.downloadLedgerPdf = async function () {
 // ── Download combined PDF for all debtors ───────────────────────────────────────
 window.downloadCombinedPdf = async function () {
   try {
-    // Fetch all debtors (including those without totalOwed field)
-    const debtors = await client.query("debtors:listDebtors", { token: state.token });
+    // Fetch general debtors (car sales debtors are exported from the Car Sales page)
+    const debtors = await client.query("debtors:getDebtors", { token: state.token, category: "general" });
     if (!debtors || debtors.length === 0) {
       showToast("No debtors to export", "info");
       return;
@@ -1554,6 +1605,393 @@ function clearDebtorForm() {
   document.getElementById("debtor-initial-desc").value = "";
 }
 
+// ═══════════════════════════ CAR SALES ═══════════════════════════════
+async function loadCarSales() {
+  const [summary, sales, carDebtors] = await Promise.all([
+    client.query("carSales:getCarSalesSummary", { token: state.token }),
+    client.query("carSales:getCarSales", { token: state.token }),
+    client.query("debtors:getDebtors", { token: state.token, category: "car_sales" }),
+  ]);
+
+  state.carSales = sales;
+  state.carSalesDebtors = carDebtors;
+
+  document.getElementById("carsales-stats").innerHTML = `
+    <div class="debt-stat-card">
+      <div class="debt-stat-value" style="color:var(--success)">${fmt(summary.totalRevenue)}</div>
+      <div class="debt-stat-label">Total Sales Value</div>
+    </div>
+    <div class="debt-stat-card">
+      <div class="debt-stat-value">${summary.totalSales}</div>
+      <div class="debt-stat-label">Cars Sold</div>
+    </div>
+    <div class="debt-stat-card">
+      <div class="debt-stat-value" style="color:var(--primary)">${fmt(summary.monthRevenue)}</div>
+      <div class="debt-stat-label">This Month (${summary.monthCount})</div>
+    </div>
+    <div class="debt-stat-card">
+      <div class="debt-stat-value" style="color:var(--danger)">${fmt(summary.outstanding)}</div>
+      <div class="debt-stat-label">Outstanding Balances</div>
+    </div>
+  `;
+
+  renderCarSalesTable();
+  renderCarDebtors(carDebtors, state.carDebtorFilter);
+}
+
+function renderCarSalesTable() {
+  const tbody = document.getElementById("carsales-tbody");
+  const sales = state.carSales || [];
+
+  if (sales.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px;">No car sales recorded yet. Click <strong>New Car Sale</strong> to add one.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = sales.map((s) => {
+    const vehicle = [s.year, s.make, s.model].filter(Boolean).join(" ");
+    return `
+    <tr>
+      <td style="font-weight:700;font-size:.8rem">${escHtml(s.invoiceNumber)}</td>
+      <td>${formatDate(s.saleDate)}</td>
+      <td>${escHtml(s.customerName)}${s.customerPhone ? `<div class="cs-vehicle-sub">${escHtml(s.customerPhone)}</div>` : ""}</td>
+      <td>
+        <div style="font-weight:600">${escHtml(vehicle)}</div>
+        ${s.registration ? `<div class="cs-vehicle-sub">${escHtml(s.registration)}</div>` : ""}
+      </td>
+      <td style="font-weight:600">${fmt(s.salePrice)}</td>
+      <td style="color:var(--success);font-weight:600">${fmt(s.deposit)}</td>
+      <td style="font-weight:700;color:${s.balanceDue > 0 ? "var(--danger)" : "var(--success)"}">${fmt(s.balanceDue)}</td>
+      <td>
+        <div class="cs-row-actions">
+          <button class="acc-action-btn" onclick="printCarSaleInvoice('${s._id}')" title="Print invoice">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            Invoice
+          </button>
+          <button class="acc-action-btn" style="color:var(--danger);border-color:#FECACA" onclick="confirmDeleteCarSale('${s._id}', '${escAttr(s.invoiceNumber)}')" title="Delete sale">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+          </button>
+        </div>
+      </td>
+    </tr>`;
+  }).join("");
+}
+
+function renderCarDebtors(debtors, filter) {
+  const filtered = filter ? (debtors || []).filter((d) => d.status === filter) : (debtors || []);
+  const grid = document.getElementById("carsales-debtors-list");
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">${svgEmpty()}<p>No car sales debtors found.</p></div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map((d) => `
+    <div class="debtor-card" onclick="openDebtorDetail('${d._id}')">
+      <div class="debtor-card-header">
+        <div class="debtor-avatar" style="background:linear-gradient(135deg,#F59E0B,#D97706)">${escHtml(d.name[0].toUpperCase())}</div>
+        <div>
+          <div class="debtor-name">${escHtml(d.name)}</div>
+          <div class="debtor-contact">${escHtml(d.phone || d.email || "No contact")}</div>
+        </div>
+        ${statusBadge(d.status)}
+      </div>
+      <div class="debtor-card-body">
+        <div class="debtor-owed-label">Balance Owed</div>
+        <div class="debtor-owed-amount ${d.status === 'cleared' ? 'cleared' : ''}">${fmt(d.totalOwed)}</div>
+      </div>
+      <div class="debtor-card-footer">
+        <div style="font-size:.78rem;color:var(--text-muted)">Updated ${formatDate(d.updatedAt)}</div>
+        <div class="debtor-actions" onclick="event.stopPropagation()">
+          <button class="acc-action-btn" style="color:var(--success);border-color:#A7F3D0" onclick="quickRecordCarPayment('${d._id}')" title="Record payment">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+            Payment
+          </button>
+        </div>
+      </div>
+    </div>
+  `).join("");
+}
+
+window.filterCarDebtors = function (btn, status) {
+  document.querySelectorAll("#carsales-debtor-filters .filter-tab").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  state.carDebtorFilter = status;
+  renderCarDebtors(state.carSalesDebtors, status);
+};
+
+window.quickRecordCarPayment = function (debtorId) {
+  openDebtorDetail(debtorId).then(() => showAddDebtTx("returned"));
+};
+
+// ── New car sale modal ───────────────────────────────────────────────
+window.openCarSaleModal = function () {
+  document.getElementById("cs-debtor").innerHTML = `<option value="">— New customer —</option>` +
+    (state.carSalesDebtors || []).map((d) =>
+      `<option value="${d._id}">${escHtml(d.name)}${d.totalOwed ? ` (owes ${fmt(d.totalOwed)})` : ""}</option>`
+    ).join("");
+
+  document.getElementById("cs-customer-name").value = "";
+  document.getElementById("cs-customer-phone").value = "";
+  document.getElementById("cs-customer-email").value = "";
+  document.getElementById("cs-customer-address").value = "";
+  document.getElementById("cs-make").value = "";
+  document.getElementById("cs-model").value = "";
+  document.getElementById("cs-year").value = "";
+  document.getElementById("cs-registration").value = "";
+  document.getElementById("cs-vin").value = "";
+  document.getElementById("cs-mileage").value = "";
+  document.getElementById("cs-color").value = "";
+  document.getElementById("cs-price").value = "";
+  document.getElementById("cs-deposit").value = "";
+  document.getElementById("cs-payment-method").value = "";
+  document.getElementById("cs-notes").value = "";
+  document.getElementById("cs-date").value = new Date().toISOString().split("T")[0];
+
+  clearFieldErrors(["cs-customer-name-err", "cs-make-err", "cs-model-err", "cs-price-err"]);
+  hideError("car-sale-error");
+  updateCarSaleBalance();
+  showModal("car-sale-modal");
+};
+
+window.onCarSaleCustomerChange = function () {
+  const id = document.getElementById("cs-debtor").value;
+  if (!id) return;
+  const d = (state.carSalesDebtors || []).find((x) => x._id === id);
+  if (!d) return;
+  document.getElementById("cs-customer-name").value = d.name || "";
+  document.getElementById("cs-customer-phone").value = d.phone || "";
+  document.getElementById("cs-customer-email").value = d.email || "";
+  document.getElementById("cs-customer-address").value = d.notes || "";
+};
+
+window.updateCarSaleBalance = function () {
+  const price = parseFloat(document.getElementById("cs-price").value) || 0;
+  const deposit = parseFloat(document.getElementById("cs-deposit").value) || 0;
+  const balance = Math.max(0, Math.round((price - deposit) * 100) / 100);
+  const el = document.getElementById("cs-balance-preview");
+  el.innerHTML = `Balance due: <strong class="${balance === 0 ? "paid" : ""}">${fmt(balance)}</strong>` +
+    (balance > 0 ? ` <span style="color:var(--text-muted)">— will be added to the customer's ledger</span>` : "");
+};
+
+window.submitCarSale = async function () {
+  const debtorId = document.getElementById("cs-debtor").value || undefined;
+  const customerName = sanitize(document.getElementById("cs-customer-name").value);
+  const customerPhone = sanitize(document.getElementById("cs-customer-phone").value);
+  const customerEmail = sanitize(document.getElementById("cs-customer-email").value).toLowerCase();
+  const customerAddress = sanitize(document.getElementById("cs-customer-address").value);
+  const make = sanitize(document.getElementById("cs-make").value);
+  const model = sanitize(document.getElementById("cs-model").value);
+  const yearRaw = document.getElementById("cs-year").value;
+  const registration = sanitize(document.getElementById("cs-registration").value).toUpperCase();
+  const vin = sanitize(document.getElementById("cs-vin").value).toUpperCase();
+  const mileageRaw = document.getElementById("cs-mileage").value;
+  const color = sanitize(document.getElementById("cs-color").value);
+  const salePrice = parseFloat(document.getElementById("cs-price").value);
+  const deposit = parseFloat(document.getElementById("cs-deposit").value) || 0;
+  const paymentMethod = document.getElementById("cs-payment-method").value;
+  const saleDate = document.getElementById("cs-date").value;
+  const notes = sanitize(document.getElementById("cs-notes").value);
+
+  clearFieldErrors(["cs-customer-name-err", "cs-make-err", "cs-model-err", "cs-price-err"]);
+  let invalid = false;
+  if (!customerName) { setFieldError("cs-customer-name-err", "Customer name is required"); invalid = true; }
+  if (!make) { setFieldError("cs-make-err", "Make is required"); invalid = true; }
+  if (!model) { setFieldError("cs-model-err", "Model is required"); invalid = true; }
+  if (!salePrice || salePrice <= 0) { setFieldError("cs-price-err", "Enter a valid sale price"); invalid = true; }
+  if (!saleDate) { showError("car-sale-error", "Sale date is required"); invalid = true; }
+  if (deposit > salePrice) { setFieldError("cs-price-err", "Deposit cannot exceed the sale price"); invalid = true; }
+  if (invalid) return;
+
+  const btn = document.getElementById("cs-submit-btn");
+  setButtonLoading("cs-submit-btn", true);
+  try {
+    hideError("car-sale-error");
+    btn.disabled = true;
+    const result = await client.mutation("carSales:createCarSale", {
+      token: state.token,
+      debtorId,
+      customerName,
+      customerPhone: customerPhone || undefined,
+      customerEmail: customerEmail || undefined,
+      customerAddress: customerAddress || undefined,
+      make,
+      model,
+      year: yearRaw ? parseInt(yearRaw, 10) : undefined,
+      registration: registration || undefined,
+      vin: vin || undefined,
+      mileage: mileageRaw ? parseInt(mileageRaw, 10) : undefined,
+      color: color || undefined,
+      salePrice,
+      deposit,
+      paymentMethod: paymentMethod || undefined,
+      saleDate: new Date(saleDate).getTime(),
+      notes: notes || undefined,
+    });
+
+    hideModal("car-sale-modal");
+    await loadCarSales();
+
+    const balance = Math.round((salePrice - deposit) * 100) / 100;
+    document.getElementById("car-sale-done-message").textContent =
+      `${result.invoiceNumber} saved. ` +
+      (balance > 0
+        ? `${fmt(balance)} was added to ${customerName}'s car sales ledger.`
+        : "This sale is fully paid — no balance outstanding.");
+    document.getElementById("car-sale-print-btn").onclick = async () => {
+      hideModal("car-sale-done-modal");
+      await printCarSaleInvoice(result.saleId);
+    };
+    showModal("car-sale-done-modal");
+  } catch (err) {
+    console.error("Create car sale error:", err);
+    showError("car-sale-error", errMsg(err));
+  } finally {
+    setButtonLoading("cs-submit-btn", false);
+    btn.disabled = false;
+  }
+};
+
+window.confirmDeleteCarSale = function (saleId, invoiceNumber) {
+  showConfirm(`Delete sale ${invoiceNumber}?`, "The invoice and its outstanding balance will be removed from the customer's ledger. Payments already recorded are kept.", async () => {
+    try {
+      await client.mutation("carSales:deleteCarSale", { token: state.token, saleId });
+      await loadCarSales();
+      showToast("Sale deleted", "success");
+    } catch (err) {
+      console.error("Delete car sale error:", err);
+      showToast(errMsg(err), "error");
+    }
+  });
+};
+
+// ── Invoice ──────────────────────────────────────────────────────────
+window.printCarSaleInvoice = async function (saleId) {
+  // Open the print window synchronously so popup blockers don't reject it
+  const preWin = window.open("", "_blank");
+  if (preWin) {
+    preWin.document.write('<p style="font-family:Arial,sans-serif;padding:24px;color:#475569">Preparing invoice…</p>');
+  }
+
+  let sale;
+  try {
+    sale = await client.query("carSales:getCarSale", { token: state.token, saleId });
+  } catch (err) {
+    if (preWin) preWin.close();
+    showToast(errMsg(err), "error");
+    return;
+  }
+
+  const seller = state.username || "Car Sales";
+  const vehicle = [sale.year, sale.make, sale.model].filter(Boolean).join(" ");
+  const printDate = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const money = (n) => "£" + Number(n || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const specs = [
+    ["Make", sale.make],
+    ["Model", sale.model],
+    ["Year", sale.year],
+    ["Registration", sale.registration],
+    ["VIN / Chassis", sale.vin],
+    ["Mileage", sale.mileage != null ? Number(sale.mileage).toLocaleString("en-GB") + " miles" : ""],
+    ["Colour", sale.color],
+  ].filter(([, v]) => v !== undefined && v !== null && v !== "");
+
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
+  <title>Invoice ${escHtml(sale.invoiceNumber)} – ${escHtml(sale.customerName)}</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;font-size:13px;padding:40px;line-height:1.5}
+    .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0f172a;padding-bottom:20px;margin-bottom:28px}
+    .brand{font-size:24px;font-weight:800;letter-spacing:-.5px}
+    .brand-sub{color:#64748b;font-size:12px;margin-top:2px}
+    .doc-type{text-align:right}
+    .doc-type h1{font-size:26px;text-transform:uppercase;letter-spacing:.12em;color:#0f172a}
+    .doc-type div{color:#64748b;font-size:12px;margin-top:4px}
+    .parties{display:flex;justify-content:space-between;gap:40px;margin-bottom:26px}
+    .party-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;font-weight:700;margin-bottom:6px}
+    .party-name{font-size:15px;font-weight:700}
+    .party-line{font-size:12px;color:#475569;margin-top:2px}
+    table{width:100%;border-collapse:collapse}
+    .vehicle th{background:#0f172a;color:#fff;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:9px 12px}
+    .vehicle td{padding:9px 12px;border-bottom:1px solid #e2e8f0;font-size:12.5px}
+    .vehicle td:first-child{color:#64748b;width:38%}
+    .totals{margin-top:26px;margin-left:auto;width:340px}
+    .totals td{padding:8px 0}
+    .totals .lbl{color:#475569}
+    .totals .val{text-align:right;font-weight:600}
+    .totals .grand td{border-top:2px solid #0f172a;padding-top:12px;font-size:16px;font-weight:800}
+    .totals .grand .val{color:${sale.balanceDue > 0 ? "#DC2626" : "#059669"}}
+    .paid{color:#059669}
+    .notes{margin-top:28px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;font-size:12px;color:#475569}
+    .notes strong{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin-bottom:4px}
+    .sign{display:flex;gap:50px;margin-top:60px}
+    .sign div{flex:1;border-top:1px solid #94a3b8;padding-top:6px;font-size:11px;color:#64748b}
+    .footer{margin-top:44px;text-align:center;color:#94a3b8;font-size:10.5px;border-top:1px solid #e2e8f0;padding-top:14px}
+    @page{margin:14mm}
+    @media print{body{padding:0}}
+  </style></head><body>
+    <div class="top">
+      <div>
+        <div class="brand">${escHtml(seller)}</div>
+        <div class="brand-sub">Vehicle Sales</div>
+      </div>
+      <div class="doc-type">
+        <h1>Invoice</h1>
+        <div>${escHtml(sale.invoiceNumber)}</div>
+        <div>Date: ${new Date(sale.saleDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</div>
+      </div>
+    </div>
+
+    <div class="parties">
+      <div>
+        <div class="party-label">Bill To</div>
+        <div class="party-name">${escHtml(sale.customerName)}</div>
+        ${sale.customerAddress ? `<div class="party-line">${escHtml(sale.customerAddress)}</div>` : ""}
+        ${sale.customerPhone ? `<div class="party-line">${escHtml(sale.customerPhone)}</div>` : ""}
+        ${sale.customerEmail ? `<div class="party-line">${escHtml(sale.customerEmail)}</div>` : ""}
+      </div>
+      <div style="text-align:right">
+        <div class="party-label">Payment</div>
+        <div class="party-line">${escHtml(sale.paymentMethod || "—")}</div>
+        <div class="party-line">Printed: ${printDate}</div>
+      </div>
+    </div>
+
+    <table class="vehicle">
+      <thead><tr><th colspan="2">Vehicle Details</th></tr></thead>
+      <tbody>
+        ${specs.map(([k, v]) => `<tr><td>${k}</td><td style="font-weight:600">${escHtml(String(v))}</td></tr>`).join("")}
+      </tbody>
+    </table>
+
+    <table class="totals">
+      <tr><td class="lbl">Vehicle: ${escHtml(vehicle)}</td><td class="val">${money(sale.salePrice)}</td></tr>
+      <tr><td class="lbl">Deposit / Paid</td><td class="val paid">− ${money(sale.deposit)}</td></tr>
+      <tr class="grand"><td>Balance Due</td><td class="val">${money(sale.balanceDue)}</td></tr>
+    </table>
+
+    ${sale.notes ? `<div class="notes"><strong>Notes</strong>${escHtml(sale.notes)}</div>` : ""}
+
+    <div class="sign">
+      <div>Customer Signature</div>
+      <div>Authorised Seller</div>
+    </div>
+
+    <div class="footer">Thank you for your business &bull; ${escHtml(sale.invoiceNumber)} &bull; ${printDate}</div>
+    <script>window.onload=function(){window.print();}<\/script>
+  </body></html>`;
+
+  const win = preWin || window.open("", "_blank");
+  if (!win) {
+    showToast("Please allow pop-ups to print the invoice", "warning");
+    return;
+  }
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+};
+
 // ═══════════════════════════ HELPERS ═════════════════════════════════
 function populateAccountSelects() {
   const accounts = state.accounts;
@@ -1624,6 +2062,16 @@ function sanitize(val) {
 function statusBadge(status) {
   const cls = { active: "badge-active", partial: "badge-partial", cleared: "badge-cleared" };
   return `<span class="debtor-status-badge ${cls[status] || ''}">${capitalize(status)}</span>`;
+}
+
+function debtorDetailMeta(debtor) {
+  return (debtor.category === "car_sales"
+      ? `<span style="font-size:.78rem;font-weight:600;color:var(--warning);margin-right:6px">🚗 Car Sales</span>`
+      : "") +
+    (debtor.company
+      ? `<span style="font-size:.78rem;font-weight:600;color:var(--primary);margin-right:6px">🏢 ${escHtml(debtor.company)}</span>`
+      : "") +
+    statusBadge(debtor.status);
 }
 
 function emptyState(msg) {

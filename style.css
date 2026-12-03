@@ -662,6 +662,33 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
   gap: 16px;
 }
 
+/* ══════════════════ CAR SALES ══════════════════ */
+.form-section-title {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin: 18px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.form-section-title:first-child { margin-top: 0; }
+
+.cs-balance-preview {
+  background: var(--bg-hover);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  margin-bottom: 14px;
+}
+.cs-balance-preview strong { color: var(--danger); font-size: 1rem; }
+.cs-balance-preview strong.paid { color: var(--success); }
+
+.cs-row-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.cs-vehicle-sub { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+
 .debtor-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
