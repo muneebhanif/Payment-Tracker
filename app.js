@@ -284,7 +284,7 @@ async function loadSection(section) {
 
 // ═══════════════════════════ DASHBOARD ═══════════════════════════════
 async function loadDashboard() {
-  const [accountSummary, txSummary, debtorsSummary, accounts, recentTx, debtors] = await Promise.all([
+  const [accountSummary, txSummary, debtorsSummary, carSalesSummary, accounts, recentTx, debtors] = await Promise.all([
     client.query("accounts:getAccountSummary", { token: state.token }),
     client.query("transactions:getTransactionSummary", {
       token: state.token,
@@ -292,6 +292,7 @@ async function loadDashboard() {
       endDate: getMonthEnd(),
     }),
     client.query("debtors:getDebtorsSummary", { token: state.token }),
+    client.query("carSales:getCarSalesSummary", { token: state.token }),
     client.query("accounts:getAccounts", { token: state.token }),
     client.query("transactions:getTransactions", { token: state.token, limit: 5 }),
     client.query("debtors:getDebtors", { token: state.token }),
@@ -305,6 +306,7 @@ async function loadDashboard() {
   document.getElementById("monthly-income").textContent = fmt(txSummary.totalIncome);
   document.getElementById("monthly-expenses").textContent = fmt(txSummary.totalExpenses);
   document.getElementById("total-receivables").textContent = fmt(debtorsSummary.totalReceivables);
+  document.getElementById("car-sales-balance").textContent = fmt(carSalesSummary.outstanding);
 
   // Accounts mini list
   const accEl = document.getElementById("dash-accounts");
@@ -1883,7 +1885,7 @@ window.printCarSaleInvoice = async function (saleId) {
     return;
   }
 
-  const seller = state.username || "Car Sales";
+  const seller = "FA Motors";
   const vehicle = [sale.year, sale.make, sale.model].filter(Boolean).join(" ");
   const printDate = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const money = (n) => "£" + Number(n || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

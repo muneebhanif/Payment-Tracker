@@ -406,12 +406,14 @@ input, select, textarea, button { font-family: inherit; font-size: inherit; }
 .total-income .summary-icon   { background: var(--success-light); color: var(--success); }
 .total-expenses .summary-icon { background: var(--danger-light);  color: var(--danger);  }
 .total-receivables .summary-icon { background: var(--warning-light); color: var(--warning); }
+.total-car-sales .summary-icon { background: var(--purple-light); color: var(--purple); }
 
 .summary-label { font-size: 0.78rem; font-weight: 500; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
 .summary-value { font-size: 1.35rem; font-weight: 700; color: var(--text-primary); display: block; margin-top: 4px; }
 .summary-value.income    { color: var(--success); }
 .summary-value.expense   { color: var(--danger); }
 .summary-value.receivable{ color: var(--warning); }
+.summary-value.car-sales { color: var(--purple); }
 
 .dashboard-grid {
   display: grid;
